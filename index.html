@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>チェス（勝敗表示＋黒逆さ表示）</title>
+<style>
+ body {
+   display: flex;
+   justify-content: center;
+   margin-top: 20px;
+   position: relative;
+ }
+ table {
+   border-collapse: collapse;
+ }
+ td {
+   width: 60px;
+   height: 60px;
+   text-align: center;
+   vertical-align: middle;
+   cursor: pointer;
+   padding: 5px;
+   transition: background-color 0.2s;
+ }
+ td.white { background-color: #f0d9b5; }
+ td.black { background-color: #b58863; }
+ .selected { outline: 3px solid red; }
+
+ /* 動けるマス */
+ .movable {
+   box-shadow: inset 0 0 0 4px rgba(0,255,0,0.7);
+   background-color: rgba(0,255,0,0.2);
+ }
+
+ /* 勝敗表示 */
+ #result {
+   position: fixed;
+   top: 40%;
+   left: 50%;
+   transform: translate(-50%, -50%);
+   background: rgba(255,255,255,0.95);
+   border: 2px solid #000;
+   padding: 30px;
+   font-size: 48px;
+   font-weight: bold;
+   text-align: center;
+   display: none;
+   z-index: 20;
+   box-shadow: 0 0 20px rgba(0,0,0,0.5);
+   transition: transform 0.3s ease;
+ }
+
+ #promotion {
+   display:none;
+   position: fixed;
+   top: 40%;
+   left: 40%;
+   background: #fff;
+   border: 1px solid #000;
+   padding: 10px;
+   z-index: 10;
+   box-shadow: 2px 2px 10px rgba(0,0,0,0.3);
+ }
+ #promotion button {
+   font-size: 28px;
+   margin: 5px;
+   cursor: pointer;
+   width: 50px;
+   height: 50px;
+   user-select: none;
+   border: none;
+   background: none;
+ }
+ #promotion button img {
+   width: 40px;
+   height: 40px;
+   vertical-align: middle;
+ }
+</style>
+</head>
+<body>
+<table id="board"></table>
+
+<!-- プロモーション選択 -->
+<div id="promotion">
+ <p>ポーンのプロモーションを選択してください：</p>
+ <button data-piece="q"><img src="https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg" alt="Q" /></button>
+ <button data-piece="r"><img src="https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg" alt="R" /></button>
+ <button data-piece="b"><img src="https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg" alt="B" /></button>
+ <button data-piece="n"><img src="https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg" alt="N" /></button>
+</div>
+
+<!-- 勝敗表示 -->
+<div id="result"></div>
+
+<script>
+let board = [
+ ['r','n','b','q','k','b','n','r'],
+ ['p','p','p','p','p','p','p','p'],
+ ['','','','','','','',''],
+ ['','','','','','','',''],
+ ['','','','','','','',''],
+ ['','','','','','','',''],
+ ['P','P','P','P','P','P','P','P'],
+ ['R','N','B','Q','K','B','N','R'],
+];
+
+let turn = 'white';
+let selected = null;
+let promotionPos = null;
+
+const table = document.getElementById('board');
+const promotionDiv = document.getElementById('promotion');
+const resultDiv = document.getElementById('result');
+
+const pieceImages = {
+ 'P': 'https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg',
+ 'p': 'https://upload.wikimedia.org/wikipedia/commons/c/c7/Chess_pdt45.svg',
+ 'R': 'https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg',
+ 'r': 'https://upload.wikimedia.org/wikipedia/commons/f/ff/Chess_rdt45.svg',
+ 'N': 'https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg',
+ 'n': 'https://upload.wikimedia.org/wikipedia/commons/e/ef/Chess_ndt45.svg',
+ 'B': 'https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg',
+ 'b': 'https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_bdt45.svg',
+ 'Q': 'https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg',
+ 'q': 'https://upload.wikimedia.org/wikipedia/commons/4/47/Chess_qdt45.svg',
+ 'K': 'https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg',
+ 'k': 'https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg',
+};
+
+function getPieceColor(piece) {
+ if(!piece) return null;
+ return piece === piece.toUpperCase() ? 'white' : 'black';
+}
+
+function renderPiece(piece) {
+ if(!piece) return '';
+ const src = pieceImages[piece];
+ return `<img src="${src}" alt="${piece}" width="45" height="45" />`;
+}
+
+function renderBoard() {
+ table.innerHTML = '';
+ for(let i=0; i<8; i++) {
+   const row = document.createElement('tr');
+   for(let j=0; j<8; j++) {
+     const cell = document.createElement('td');
+     cell.className = ((i+j) % 2 === 0) ? 'white' : 'black';
+     cell.dataset.row = i;
+     cell.dataset.col = j;
+     const piece = board[i][j];
+     cell.innerHTML = renderPiece(piece);
+
+     // 選択駒
+     if(selected && selected[0] === i && selected[1] === j) {
+       cell.classList.add('selected');
+     }
+
+     // 動けるマスのハイライト
+     if(selected && canMove(selected[0], selected[1], i, j)) {
+       const fromPiece = board[selected[0]][selected[1]];
+       const fromColor = getPieceColor(fromPiece);
+       const targetPiece = board[i][j];
+       if(!targetPiece || getPieceColor(targetPiece) !== fromColor) {
+         cell.classList.add('movable');
+       }
+     }
+
+     cell.addEventListener('click', () => onCellClick(i, j));
+     row.appendChild(cell);
+   }
+   table.appendChild(row);
+ }
+}
+
+/* 駒の動き判定 */
+function canMove(fromRow, fromCol, toRow, toCol) {
+ const piece = board[fromRow][fromCol];
+ if(!piece) return false;
+ const pieceColor = getPieceColor(piece);
+ const targetPiece = board[toRow][toCol];
+ if(targetPiece && getPieceColor(targetPiece) === pieceColor) return false;
+ const dr = toRow - fromRow;
+ const dc = toCol - fromCol;
+
+ switch(piece.toLowerCase()) {
+   case 'p':
+     if(pieceColor === 'white') {
+       if(dc === 0 && dr === -1 && !targetPiece) return true;
+       if(dc === 0 && dr === -2 && fromRow === 6 && !targetPiece && !board[fromRow-1][fromCol]) return true;
+       if(Math.abs(dc) === 1 && dr === -1 && targetPiece && getPieceColor(targetPiece) === 'black') return true;
+     } else {
+       if(dc === 0 && dr === 1 && !targetPiece) return true;
+       if(dc === 0 && dr === 2 && fromRow === 1 && !targetPiece && !board[fromRow+1][fromCol]) return true;
+       if(Math.abs(dc) === 1 && dr === 1 && targetPiece && getPieceColor(targetPiece) === 'white') return true;
+     }
+     return false;
+
+   case 'r':
+     if(dr === 0 || dc === 0) {
+       let stepRow = dr === 0 ? 0 : dr / Math.abs(dr);
+       let stepCol = dc === 0 ? 0 : dc / Math.abs(dc);
+       for(let r = fromRow + stepRow, c = fromCol + stepCol;
+           r !== toRow || c !== toCol;
+           r += stepRow, c += stepCol) {
+         if(board[r][c] !== '') return false;
+       }
+       return true;
+     }
+     return false;
+
+   case 'n':
+     return (Math.abs(dr) === 2 && Math.abs(dc) === 1) || (Math.abs(dr) === 1 && Math.abs(dc) === 2);
+
+   case 'b':
+     if(Math.abs(dr) === Math.abs(dc)) {
+       let stepRow = dr / Math.abs(dr);
+       let stepCol = dc / Math.abs(dc);
+       for(let r = fromRow + stepRow, c = fromCol + stepCol;
+           r !== toRow || c !== toCol;
+           r += stepRow, c += stepCol) {
+         if(board[r][c] !== '') return false;
+       }
+       return true;
+     }
+     return false;
+
+   case 'q':
+     if(dr === 0 || dc === 0 || Math.abs(dr) === Math.abs(dc)) {
+       let stepRow = dr === 0 ? 0 : dr / Math.abs(dr);
+       let stepCol = dc === 0 ? 0 : dc / Math.abs(dc);
+       for(let r = fromRow + stepRow, c = fromCol + stepCol;
+           r !== toRow || c !== toCol;
+           r += stepRow, c += stepCol) {
+         if(board[r][c] !== '') return false;
+       }
+       return true;
+     }
+     return false;
+
+   case 'k':
+     return Math.abs(dr) <= 1 && Math.abs(dc) <= 1;
+
+   default:
+     return false;
+ }
+}
+
+/* 勝敗判定 */
+function checkWin() {
+ let whiteKing = false;
+ let blackKing = false;
+ for(let r=0; r<8; r++){
+   for(let c=0; c<8; c++){
+     const p = board[r][c];
+     if(p === 'K') whiteKing = true;
+     if(p === 'k') blackKing = true;
+   }
+ }
+
+ // 白が負けた（黒勝利）
+ if(!whiteKing) {
+   resultDiv.textContent = "Black wins! (you win)";
+   resultDiv.style.display = 'block';
+   resultDiv.style.transform = "translate(-50%, -50%) rotate(180deg)"; // ★逆さま！
+   return true;
+ }
+
+ // 黒が負けた（白勝利）
+ if(!blackKing) {
+   resultDiv.textContent = "White wins! (you win)";
+   resultDiv.style.display = 'block';
+   resultDiv.style.transform = "translate(-50%, -50%) rotate(0deg)";
+   return true;
+ }
+ return false;
+}
+
+/* プロモーション */
+function showPromotion(row, col, color) {
+ promotionPos = [row, col];
+ promotionDiv.style.display = 'block';
+ [...promotionDiv.querySelectorAll('button')].forEach(btn => {
+   const p = btn.dataset.piece;
+   const img = btn.querySelector('img');
+   const key = (color === 'white') ? p.toUpperCase() : p;
+   img.src = pieceImages[key];
+ });
+}
+
+promotionDiv.addEventListener('click', (e) => {
+ const btn = e.target.closest('button');
+ if (!btn || !promotionPos) return;
+ const [r, c] = promotionPos;
+ const color = getPieceColor(board[r][c]);
+ const chosen = btn.dataset.piece;
+ board[r][c] = (color === 'white') ? chosen.toUpperCase() : chosen;
+ promotionPos = null;
+ promotionDiv.style.display = 'none';
+ turn = (turn === 'white') ? 'black' : 'white';
+ renderBoard();
+});
+
+/* クリック処理 */
+function onCellClick(row, col) {
+ if(promotionPos) return;
+ const piece = board[row][col];
+ const pieceColor = getPieceColor(piece);
+
+ if(selected) {
+   if(selected[0] === row && selected[1] === col) {
+     selected = null;
+     renderBoard();
+     return;
+   }
+   if(piece && pieceColor === turn) {
+     selected = [row, col];
+     renderBoard();
+     return;
+   }
+
+   if(canMove(selected[0], selected[1], row, col)) {
+     const movingPiece = board[selected[0]][selected[1]];
+     const targetPiece = board[row][col];
+
+     // 移動
+     board[row][col] = movingPiece;
+     board[selected[0]][selected[1]] = '';
+
+     // キングが取られたか確認
+     if(targetPiece && targetPiece.toLowerCase() === 'k') {
+       renderBoard();
+       checkWin();
+       return;
+     }
+
+     // プロモーション
+     if(movingPiece.toLowerCase() === 'p') {
+       if((getPieceColor(movingPiece) === 'white' && row === 0) || (getPieceColor(movingPiece) === 'black' && row === 7)) {
+         selected = null;
+         renderBoard();
+         showPromotion(row, col, getPieceColor(movingPiece));
+         return;
+       }
+     }
+
+     selected = null;
+     turn = (turn === 'white') ? 'black' : 'white';
+     renderBoard();
+     checkWin();
+     return;
+   }
+ } else {
+   if(piece && pieceColor === turn) {
+     selected = [row, col];
+     renderBoard();
+   }
+ }
+}
+
+renderBoard();
+</script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
